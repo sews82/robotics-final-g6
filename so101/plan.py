@@ -10,7 +10,7 @@ from fk import fk, J
 
 CUBE  = np.array([0.05, -0.22, 0.015])   # 큐브(3 cm) 중심, SO-101 base_link 기준 [m]
 CARGO = np.array([0.22,  0.00, 0.064])   # 적재함 바닥 윗면 중심
-JAW_OFFSET = 0.022    # 고정 턱 끝 → 큐브 중심 (큐브 반 1.5 cm + 턱 반두께·여유 0.7 cm)
+JAW_OFFSET = 0.026    # 고정 턱 끝 → 큐브 중심 (12-15 시험: 2.2 cm는 턱이 큐브 면에 닿아 4 mm 더 띄움)
 TIP_BELOW = 0.007     # 고정 턱 끝을 큐브 중심보다 7 mm 아래 (바닥에서 8 mm)
 G_OPEN, G_CLOSE = 0.90, -0.10
 JOINTS = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
