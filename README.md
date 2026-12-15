@@ -82,7 +82,8 @@ Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 �
 └─ docs/
    ├─ environment_setup.md          실습실 PC(5.1 + WSL Humble), 예비 환경(6.2 + Pixi Jazzy) 설치·실행
    ├─ duckiebot_model.md            Duckiebot 치수·물리 설정과 근거
-   ├─ test_records.md               시험 기록 (R1 확인, R2 A-01~A-04, R5 학습)
+   ├─ test_records.md               시험 기록 (R1 확인, R2 A-01~A-04, R3 B-01~B-03)
+   ├─ so101_waypoints.md            R3 경로점 표·보간 방식
    ├─ ai_usage.md                   AI 도구 활용·검증 내역 (B1)
    └─ images/
 ```
@@ -194,6 +195,8 @@ ros2 service call /duckie_led_control/off std_srvs/srv/Trigger
 - 그리퍼 기준점 `gripper_frame_link`는 **고정 턱 끝**임을 Isaac Sim에서 확인 → 큐브가 두 턱 사이에 오도록 고정 턱 끝 = 큐브 중심 − 2.2 cm × (턱 벌어지는 방향), 높이는 큐브 중심 − 7 mm
 - 배치 (SO-101 base_link 기준): 큐브 중심 (0.05, −0.22, 0.015) m, 적재함 바닥 중심 (0.22, 0, 0.064) m. R6에서 Duckiebot이 정지선 앞(평균 0.175 m)에 멈췄을 때 적재함이 오는 자리와 같은 상대 위치
 - 경로점 11개 (`so101/so101_waypoints.json`, rad): home → pre_grasp → grasp → 닫기 → lift → carry → over_cargo → release → 열기 → over_cargo → home. 모두 관절 한계 안, FK 재계산 위치 오차 2.5 mm 이하
+
+경로점 관절각 표와 보간 방식: [docs/so101_waypoints.md](docs/so101_waypoints.md)
 
 ![SO-101 경로](docs/images/r3_waypoint_path.png)
 
