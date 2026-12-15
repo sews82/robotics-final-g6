@@ -1,0 +1,12 @@
+# colcon
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+# python
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+# grab_frame 출력
+frame_raw.png
+frame_debug.png
