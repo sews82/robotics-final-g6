@@ -1,0 +1,18 @@
+{
+  "_note": "R4 변환 보정값. sign/offset는 관절을 하나씩 움직여 실물과 시뮬레이션을 비교해 확정한다. limits_rad는 so101_new_calib.urdf 관절 한계.",
+  "arm": {
+    "shoulder_pan":  {"sign": 1, "offset_rad": 0.0},
+    "shoulder_lift": {"sign": 1, "offset_rad": 0.0},
+    "elbow_flex":    {"sign": 1, "offset_rad": 0.0},
+    "wrist_flex":    {"sign": 1, "offset_rad": 0.0},
+    "wrist_roll":    {"sign": 1, "offset_rad": 0.0}
+  },
+  "gripper": {"closed_rad": -0.10, "open_rad": 1.60},
+  "limits_rad": {
+    "shoulder_pan":  [-1.91986, 1.91986],
+    "shoulder_lift": [-1.74533, 1.74533],
+    "elbow_flex":    [-1.69, 1.69],
+    "wrist_flex":    [-1.65806, 1.65806],
+    "wrist_roll":    [-2.74385, 2.84121]
+  }
+}
