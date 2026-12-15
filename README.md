@@ -11,7 +11,7 @@ Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 �
 | R1 | Duckiebot 모델, LED 서비스, 저수준·고수준 바퀴 제어, 카메라 토픽 | ✅ 구현·동작 확인 |
 | R2 | 영상처리 라인 추종, 라인 놓침 처리, 정지선 정지 | ✅ 구현, 시험 4회 성공 ([시험 기록](docs/test_records.md)) |
 | R3 | SO-101 URDF 임포트, ROS 2 관절 제어, 경로점 Pick-and-Place | ✅ 구현, 시험 3회 성공 ([시험 기록](docs/test_records.md)) |
-| R4 | Leader arm 원격조작 | ⏳ 예정 |
+| R4 | Leader arm 원격조작 | 🟡 녹화 재생 방식으로 구현. pan·elbow·lift·roll은 실물과 같이 움직임, wrist_flex·gripper는 거의 안 움직임 (재실험 못함) ([R4 기록](docs/r4_teleop.md)) |
 | R5 | 실물 ACT 모방학습 | ✅ 데이터 25 에피소드, 학습 100,000 스텝, 실물 평가 10회 (학습 위치 3/5, 새 위치 0/5) ([평가 기록](lerobot/eval_report.md)) |
 | R6 | 통합 미션 | 🔄 장면 스크립트·mission manager 작성, 시험 예정 |
 
@@ -49,7 +49,11 @@ Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 �
 | `/mission/load_start` | 토픽 · `std_msgs/msg/Bool` | `mission_manager` | `so101_pick_place` | `True` = 적재 시작 |
 | `/mission/loaded` | 토픽 · `std_msgs/msg/Bool` | `so101_pick_place` | `mission_manager` | 경로점 적재 실행 끝 (`True` 1회) |
 | `/mission/state` | 토픽 · `std_msgs/msg/String` | `mission_manager` | — | DRIVING / ARRIVED / LOADING / DONE / FAILED |
-| `/so101/joint_states`, `/so101/joint_command` | 토픽 · `sensor_msgs/msg/JointState` | Isaac Sim / `so101_pick_place` | `so101_pick_place` / Isaac Sim | SO-101 관절 6개 [rad] |
+| `/so101/joint_states`, `/so101/joint_command` | 토픽 · `sensor_msgs/msg/JointState` | Isaac Sim / `so101_mode_mux` (mux 없이 쓸 때는 `so101_pick_place`) | `so101_pick_place`, `so101_teleop_replay` / Isaac Sim | SO-101 관절 6개 [rad] |
+| `/so101/waypoint_cmd`, `/so101/teleop_cmd` | 토픽 · `sensor_msgs/msg/JointState` | `so101_pick_place` (`-p cmd_topic:=/so101/waypoint_cmd`) / `so101_teleop_replay` | `so101_mode_mux` | 모드별 관절 명령 [rad] |
+| `/so101_mode/waypoint`, `/so101_mode/teleop` | 서비스 · `std_srvs/srv/Trigger` | `so101_mode_mux` | 사람 | 모드 전환 (선택된 쪽만 `/so101/joint_command`로 전달) |
+| `/so101/mode` | 토픽 · `std_msgs/msg/String` | `so101_mode_mux` | — | 현재 모드 (1 Hz) |
+| `/so101_teleop/start` | 서비스 · `std_srvs/srv/Trigger` | `so101_teleop_replay` | 사람 | 리더팔 녹화를 처음부터 다시 재생 |
 
 **미션 신호 중복 수신·재실행 방지**
 - 지금 구현된 부분: `line_follower`는 `ARRIVED` 상태에 들어간 **그 순간에만** `/mission/arrived=True`를 한 번 발행하고, 이후에는 `/line_follower/restart` 서비스를 받기 전까지 `ARRIVED`(정지)를 유지합니다. 같은 정지선을 계속 보고 있어도 다시 발행하지 않습니다.
@@ -77,6 +81,7 @@ Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 �
 │  ├─ scripts/make_r6_scene.py      R6 Duckiebot 장면에 SO-101·큐브 배치
 │  └─ scenes/                       Isaac Sim 장면(USD) — scenes/README.md 참고
 ├─ so101/                            R3 SO-101: FK·IK·경로점 설계, Pick-and-Place 노드, 경로점(JSON), logs/ (B-01~03 관절 명령 로그)
+│                                    R4: teleop_convert.py·teleop_calib.json(변환식·보정값), so101_teleop_replay.py, so101_mode_mux.py, r4_data/(리더팔 녹화)
 ├─ lerobot/                          R5 ACT: Colab 학습 노트북·설정·로그, 실물 평가 기록(eval_report.md)·사진·영상
 ├─ media/                            시험 영상
 └─ docs/
@@ -84,6 +89,7 @@ Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 �
    ├─ duckiebot_model.md            Duckiebot 치수·물리 설정과 근거
    ├─ test_records.md               시험 기록 (R1 확인, R2 A-01~A-04, R3 B-01~B-03)
    ├─ so101_waypoints.md            R3 경로점 표·보간 방식
+   ├─ r4_teleop.md                  R4 변환식·보정값·모드 분리·시험 결과
    ├─ ai_usage.md                   AI 도구 활용·검증 내역 (B1)
    └─ images/
 ```
@@ -211,7 +217,21 @@ ros2 service call /so101_pick_place/start std_srvs/srv/Trigger           # auto_
 - 실행 중·완료 후 들어오는 시작 신호는 무시 (`/so101_pick_place/reset` 후에만 다시 시작). 끝나면 `/mission/loaded=True` 1회
 - 관절 명령·측정값을 `so101_cmd_log_<시각>.csv`로 저장 (R3 관절 명령 로그)
 
-**결과 (12-15)**: 같은 초기 조건 3회(B-01~B-03) 모두 큐브가 적재함 안에 놓임, 적재함 중심에서 6.7~11.3 mm, 1회 약 27.6 s. 시행착오와 자세한 값은 [시험 기록](docs/test_records.md#r3-so-101-경로점-pick-and-place-2026-12-15-실습실-pc-isaac-sim-51). Leader arm 원격조작(R4)은 예정.
+**결과 (12-15)**: 같은 초기 조건 3회(B-01~B-03) 모두 큐브가 적재함 안에 놓임, 적재함 중심에서 6.7~11.3 mm, 1회 약 27.6 s. 시행착오와 자세한 값은 [시험 기록](docs/test_records.md#r3-so-101-경로점-pick-and-place-2026-12-15-실습실-pc-isaac-sim-51).
+
+### R4 Leader arm 원격조작 (녹화 재생)
+실습실 Isaac Sim PC에 리더팔을 직접 연결할 수 없어, 교수님 허락을 받아 Jetson에서 녹화한 리더팔 관절값(30 Hz)을 rad로 변환해 녹화 시간표대로 재생했습니다.
+
+```
+팔 관절:  q[rad] = sign × 각도[°] × π/180 + offset   (sign 모두 +1, offset 0, URDF 한계로 자름)
+그리퍼:   q[rad] = −0.10 + (값/100) × (1.60 − (−0.10))
+```
+```bash
+python3 so101/so101_mode_mux.py --ros-args -p mode:=teleop
+python3 so101/so101_teleop_replay.py --ros-args -p csv:=so101/r4_data/r4_leader_calib.csv
+ros2 service call /so101_mode/waypoint std_srvs/srv/Trigger   # 경로점 모드로 전환
+```
+결과: pan·elbow·lift·roll은 실물과 같은 타이밍에 비슷하게 움직였고, wrist_flex와 gripper는 거의 움직이지 않았습니다. 접힌 자세에서 그리퍼가 바닥에 눌린 것이 원인으로 보이며, 시간이 부족해 다시 실험하지 못했습니다. 실물·시뮬레이션 비교 영상: [`media/R4_calib_side_by_side.mp4`](media/R4_calib_side_by_side.mp4). 근거와 세부: [docs/r4_teleop.md](docs/r4_teleop.md)
 
 ## 7. Part B-2: 실물 SO-101 ACT
 
@@ -283,11 +303,9 @@ ACT 평가 절차와 제한 시간: 팀에서 정한 뒤 [lerobot/README.md](ler
 
 | 팀원 | 담당 역할 (구체적 작업·산출물) | 기여도(%) |
 |---|---|---|
-| (이름) | Isaac Sim Part A: Duckiebot 모델링(R1), ROS 2 노드, 라인 추종·시험(R2), 실습실 PC 환경 이전 | |
-| 김리윤 | | |
-| 박시현 | | |
-
-SO-101 URDF 임포트(`so101_r3.usd`)를 맡은 팀원과 R5 데이터 수집·학습 담당은 역할 칸에 적어 주세요.
+| 김세진 | Duckiebot 모델링·LED·바퀴 제어(R1), 라인 추종 노드 `line_follower.py`·시험 A-01~A-04(R2), SO-101 경로점 Pick-and-Place `so101_pick_place.py`·시험 B-01~B-03(R3), 리더팔 녹화 재생·모드 분리 `so101_teleop_replay.py`·`so101_mode_mux.py`(R4), GitHub 저장소·README | 40 |
+| 김리윤 | 발표 대본 제작, 발표 | [ ] |
+| 박시현 | 실물 SO-101 ACT 데이터 수집·학습·평가(R5), 통합 미션(R6) | [ ] |
 
 기여도 합계는 100%이고 보고서·발표자료와 같은 값이어야 합니다.
 
