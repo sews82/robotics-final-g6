@@ -10,7 +10,7 @@ Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 �
 |---|---|---|
 | R1 | Duckiebot 모델, LED 서비스, 저수준·고수준 바퀴 제어, 카메라 토픽 | ✅ 구현·동작 확인 |
 | R2 | 영상처리 라인 추종, 라인 놓침 처리, 정지선 정지 | ✅ 구현, 시험 4회 성공 ([시험 기록](docs/test_records.md)) |
-| R3 | SO-101 URDF 임포트, ROS 2 관절 제어, 경로점 Pick-and-Place | 🔄 모델 검증·ROS 2 관절 토픽 동작, IK로 경로점 설계, **파지 시험 중** |
+| R3 | SO-101 URDF 임포트, ROS 2 관절 제어, 경로점 Pick-and-Place | ✅ 구현, 시험 3회 성공 ([시험 기록](docs/test_records.md)) |
 | R4 | Leader arm 원격조작 | ⏳ 예정 |
 | R5 | 실물 ACT 모방학습 | 🔄 데이터 25 에피소드·학습 100,000 스텝 완료, **실물 평가 기록 필요** |
 | R6 | 통합 미션 | ⏳ 예정 (R3 이후) |
@@ -202,7 +202,7 @@ ros2 service call /so101_pick_place/start std_srvs/srv/Trigger           # auto_
 - 실행 중·완료 후 들어오는 시작 신호는 무시 (`/so101_pick_place/reset` 후에만 다시 시작). 끝나면 `/mission/loaded=True` 1회
 - 관절 명령·측정값을 `so101_cmd_log_<시각>.csv`로 저장 (R3 관절 명령 로그)
 
-**진행 상황 (12-15)**: 첫 시험에서 그리퍼 기준점을 두 턱 가운데로 가정해 고정 턱이 큐브 윗면을 누르고 멈춤(경로점 3, 오차 0.139 rad, 기준점 높이 0.035 m) → 고정 턱 끝 기준으로 다시 계산한 경로점으로 시험 중. Leader arm 원격조작(R4)은 예정.
+**결과 (12-15)**: 같은 초기 조건 3회(B-01~B-03) 모두 큐브가 적재함 안에 놓임, 적재함 중심에서 6.7~11.3 mm, 1회 약 27.6 s. 시행착오와 자세한 값은 [시험 기록](docs/test_records.md#r3-so-101-경로점-pick-and-place-2026-12-15-실습실-pc-isaac-sim-51). Leader arm 원격조작(R4)은 예정.
 
 ## 7. Part B-2: 실물 SO-101 ACT
 
@@ -240,6 +240,7 @@ R6 진행 후 작성합니다. 계획한 실행 순서: Isaac Sim 장면 Play �
 | A-03 | (0, 0, 0), 15° — 비스듬히 | 라인 쪽으로 꺾어 올라탄 뒤 주행, 정지선 앞 정지 |
 | A-04 | (0, 0, 0), 60° — 라인이 시야 밖 | SEARCH: 전진 없이 제자리 회전 → 라인을 찾으면 FOLLOW → 정지선 앞 정지 |
 | A-05 (예정) | (0, 0, 0), −60° | 라인 반대쪽으로 회전 → 6 s 뒤 STOP (전진 없음) |
+| B-01 ~ B-03 | SO-101·큐브 처음 위치 (■ Stop → ▶ Play), 같은 조건 3회 | 경로점으로 큐브를 집어 적재함 모형 안에 놓음, 그리퍼를 연 뒤에도 그대로 |
 
 정지 위치 측정: 로봇이 멈춘 뒤 Play 상태에서 Script Editor로
 `omni.physx.get_physx_interface().get_rigidbody_transformation("/World/duckiebot/body")`의 position·rotation을 읽어 정지선 (1.30, 1.40)과 비교합니다 ([코드](docs/test_records.md#정지-위치-측정-코드)).
