@@ -2,7 +2,8 @@
 
 Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 빨간 정지선에 멈추면 SO-101이 큐브를 싣는 통합 미션과, 실물 SO-101의 ACT 모방학습을 구현하는 저장소입니다.
 
-- 시연 영상: [`media/R2_A01_line_follow.mp4`](media/R2_A01_line_follow.mp4) (R2 라인 추종, 시험 A-01, 67초, 편집·배속 없음 — **1분 이내 최종 시연 영상은 R6 완료 후 교체 예정**)
+- 시연 영상: [`media/G6_demo.mp4`](media/G6_demo.mp4) (R2 → R3 → R4 → R5 → R6, 1분 17초, 구간마다 배속·생략 구간을 화면에 표시)
+- R2 원본 속도 영상: [`media/R2_A01_line_follow.mp4`](media/R2_A01_line_follow.mp4) (시험 A-01, 67초, 편집·배속 없음)
 
 ### 진행 현황 (2026-12-15)
 
@@ -13,7 +14,7 @@ Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 �
 | R3 | SO-101 URDF 임포트, ROS 2 관절 제어, 경로점 Pick-and-Place | ✅ 구현, 시험 3회 성공 ([시험 기록](docs/test_records.md)) |
 | R4 | Leader arm 원격조작 | 🟡 녹화 재생 방식으로 구현. pan·elbow·lift·roll은 실물과 같이 움직임, wrist_flex·gripper는 거의 안 움직임 (재실험 못함) ([R4 기록](docs/r4_teleop.md)) |
 | R5 | 실물 ACT 모방학습 | ✅ 데이터 25 에피소드, 학습 100,000 스텝, 실물 평가 10회 (학습 위치 3/5, 새 위치 0/5) ([평가 기록](lerobot/eval_report.md)) |
-| R6 | 통합 미션 | 🔄 장면 스크립트·mission manager 작성, 시험 예정 |
+| R6 | 통합 미션 | 🟡 시험 1회(I-01): 출발 → 라인 추종 → 정지 → LED green → 경로점 실행 → LED blue까지 자동 진행, **큐브 적재는 실패** ([시험 기록](docs/test_records.md#r6-통합-미션-i-01)) |
 
 ---
 
