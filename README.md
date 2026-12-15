@@ -12,7 +12,7 @@ Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 �
 | R2 | 영상처리 라인 추종, 라인 놓침 처리, 정지선 정지 | ✅ 구현, 시험 4회 성공 ([시험 기록](docs/test_records.md)) |
 | R3 | SO-101 URDF 임포트, ROS 2 관절 제어, 경로점 Pick-and-Place | ✅ 구현, 시험 3회 성공 ([시험 기록](docs/test_records.md)) |
 | R4 | Leader arm 원격조작 | ⏳ 예정 |
-| R5 | 실물 ACT 모방학습 | 🔄 데이터 25 에피소드·학습 100,000 스텝 완료, **실물 평가 기록 필요** |
+| R5 | 실물 ACT 모방학습 | ✅ 데이터 25 에피소드, 학습 100,000 스텝, 실물 평가 10회 (학습 위치 3/5, 새 위치 0/5) ([평가 기록](lerobot/eval_report.md)) |
 | R6 | 통합 미션 | 🔄 장면 스크립트·mission manager 작성, 시험 예정 |
 
 ---
@@ -28,7 +28,7 @@ Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 �
 
 자세한 설치·실행 순서: [docs/environment_setup.md](docs/environment_setup.md)
 
-실물 장비 (R4·R5): SO-101 leader/follower, Jetson (LeRobot 0.4.4로 알고 있음 — 팀 확인 필요), 손목 카메라 1대 (`wrist`, 640×480, 25 fps).
+실물 장비 (R4·R5): SO-101 leader/follower, Jetson (LeRobot 0.7.0, `lerobot-rollout`), 손목 카메라 1대 (`wrist`, 640×480, 25 fps). 학습은 Google Colab A100 (LeRobot 0.4.4).
 
 ## 2. 인터페이스 표
 
@@ -76,8 +76,8 @@ Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 �
 │  ├─ scripts/make_r3_props.py      R3 큐브·적재함 모형 생성
 │  ├─ scripts/make_r6_scene.py      R6 Duckiebot 장면에 SO-101·큐브 배치
 │  └─ scenes/                       Isaac Sim 장면(USD) — scenes/README.md 참고
-├─ so101/                            R3 SO-101: FK·IK·경로점 설계, Pick-and-Place 노드, 경로점(JSON)
-├─ lerobot/                          R5 ACT 학습 (Colab 노트북, 학습 설정, 학습 로그)
+├─ so101/                            R3 SO-101: FK·IK·경로점 설계, Pick-and-Place 노드, 경로점(JSON), logs/ (B-01~03 관절 명령 로그)
+├─ lerobot/                          R5 ACT: Colab 학습 노트북·설정·로그, 실물 평가 기록(eval_report.md)·사진·영상
 ├─ media/                            시험 영상
 └─ docs/
    ├─ environment_setup.md          실습실 PC(5.1 + WSL Humble), 예비 환경(6.2 + Pixi Jazzy) 설치·실행
@@ -227,12 +227,14 @@ ros2 service call /so101_pick_place/start std_srvs/srv/Trigger           # auto_
 
 ![ACT loss curve](docs/images/r5_act_loss_curve.png)
 
-**데이터셋·모델 다운로드 링크** (Google Drive — 제출 전 공유 설정을 "링크가 있는 모든 사용자"로 바꿔야 열립니다)
+**데이터셋·모델 다운로드 링크** (Google Drive, 링크가 있는 모든 사용자 보기 가능)
 - 데이터셋 `so101_pick_g6_clean.tar.gz` (약 71 MB): https://drive.google.com/file/d/1xfO_jRIh6IFWOlpUgZ6xcHZuK4tcRGwC/view
 - 체크포인트 폴더 `act_so101_g6_ckpt` (스텝별 `pretrained_model` 약 200 MB): https://drive.google.com/drive/folders/1L3xYMKHmsxermkJJp4khL16jBDnYxpiu
 - 학습 노트북 (Colab): https://colab.research.google.com/drive/11wE9pzJSLEWZzxmtTSw8TiJWoV_rRebI
 
-**아직 비어 있는 것 (팀 기록 필요)**: 보정·녹화·실물 실행 명령, 큐브 위치 계획과 위치별 에피소드 수, 평가에 쓴 checkpoint, 10회 이상 평가 기록표(학습 위치 + 새 위치).
+**실물 평가 (12-15)**: 체크포인트 100,000, 제한 시간 30 s, 10회 — 학습 위치 3/5 (60%), 새 위치 0/5 (0%), 전체 3/10 (30%). 50,000 비교 3회는 1/3. 회차별 기록·실패 분석·사진·영상: [lerobot/eval_report.md](lerobot/eval_report.md)
+
+**아직 비어 있는 것**: 보정·녹화(데이터 수집) 명령과 설정.
 
 ## 8. 통합 미션 실행
 
