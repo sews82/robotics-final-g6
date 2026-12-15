@@ -10,7 +10,7 @@ Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 �
 |---|---|---|
 | R1 | Duckiebot 모델, LED 서비스, 저수준·고수준 바퀴 제어, 카메라 토픽 | ✅ 구현·동작 확인 |
 | R2 | 영상처리 라인 추종, 라인 놓침 처리, 정지선 정지 | ✅ 구현, 시험 4회 성공 ([시험 기록](docs/test_records.md)) |
-| R3 | SO-101 URDF 임포트, ROS 2 관절 제어, 경로점 Pick-and-Place | 🔄 팀원 임포트 모델 검증 예정 |
+| R3 | SO-101 URDF 임포트, ROS 2 관절 제어, 경로점 Pick-and-Place | 🔄 모델 검증·ROS 2 관절 토픽 동작, IK로 경로점 설계, **파지 시험 중** |
 | R4 | Leader arm 원격조작 | ⏳ 예정 |
 | R5 | 실물 ACT 모방학습 | 🔄 데이터 25 에피소드·학습 100,000 스텝 완료, **실물 평가 기록 필요** |
 | R6 | 통합 미션 | ⏳ 예정 (R3 이후) |
@@ -68,7 +68,9 @@ Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 �
 │  ├─ package.xml, setup.py, setup.cfg
 ├─ isaac_sim/
 │  ├─ scripts/make_track.py         R2 트랙(검은 라인 + 빨간 정지선) 생성 스크립트 (Script Editor용)
+│  ├─ scripts/make_r3_props.py      R3 큐브·적재함 모형 생성
 │  └─ scenes/                       Isaac Sim 장면(USD) — scenes/README.md 참고
+├─ so101/                            R3 SO-101: FK·IK·경로점 설계, Pick-and-Place 노드, 경로점(JSON)
 ├─ lerobot/                          R5 ACT 학습 (Colab 노트북, 학습 설정, 학습 로그)
 ├─ media/                            시험 영상
 └─ docs/
@@ -152,7 +154,16 @@ ros2 service call /duckie_led_control/off std_srvs/srv/Trigger
 
 ## 6. Part B-1: SO-101 시뮬레이션 실행
 
-R3·R4는 아직 진행 전입니다. 관절 표 초안 (출처: [TheRobotStudio/SO-ARM100](https://github.com/TheRobotStudio/SO-ARM100) `Simulation/SO101/so101_new_calib.urdf`, 커밋 141aea7, 모두 revolute, 축은 링크 기준 z):
+### 모델 검증 (팀원이 URDF로 임포트한 `so101_r3.usd`)
+`so101_new_calib/configuration/so101_new_calib_physics.usd`를 직접 열어 URDF 원본과 대조했습니다.
+
+| 항목 | 결과 |
+|---|---|
+| 고정 베이스 | `root_joint` (PhysicsFixedJoint, **Articulation Root**)가 `base_link`를 월드에 고정 |
+| 관절 한계 | 아래 표의 URDF 값과 일치 (USD는 도 단위) |
+| 드라이브 | 위치 제어(stiffness > 0), maxForce 10 = URDF effort 10, 최대 속도 572.96°/s = URDF 10 rad/s |
+
+관절 표 (출처: [TheRobotStudio/SO-ARM100](https://github.com/TheRobotStudio/SO-ARM100) `Simulation/SO101/so101_new_calib.urdf`, 커밋 141aea7, 모두 revolute, 축은 링크 기준 z, 명령·상태 단위 rad):
 
 | 순서 | 관절 | 하한 | 상한 |
 |---|---|---|---|
@@ -163,7 +174,35 @@ R3·R4는 아직 진행 전입니다. 관절 표 초안 (출처: [TheRobotStudio
 | 5 | wrist_roll | −2.7439 rad (−157.2°) | 2.8412 rad (162.8°) |
 | 6 | gripper | −0.1745 rad (−10°) | 1.7453 rad (100°) |
 
-팀원이 임포트한 USD의 관절 한계·드라이브·고정 베이스를 위 URDF 값과 대조한 결과, 관절 제어·Pick-and-Place·원격조작 실행 명령과 모드 전환 방법은 R3·R4 진행 후 추가합니다.
+### 장면 준비
+1. `so101_r3.usd` 옆에 `so101_new_calib/` 폴더(그 안에 `so101_new_calib.usd`와 `configuration/`)를 그대로 둡니다 (참조 경로가 상대 경로).
+2. Script Editor에서 `isaac_sim/scripts/make_r3_props.py` 실행 → 빨간 큐브(3 cm, 20 g, 마찰 1.0)와 적재함 모형(Duckiebot 적재함과 같은 치수)
+3. **Tools > Robotics > ROS 2 OmniGraphs > Joint States**: Graph Path `/Graph/ROS_SO101`, Publisher `/so101/joint_states`, Subscriber `/so101/joint_command`
+4. 그래프의 **ROS2 Publish Joint State**와 **Articulation Controller** 대상 경로를 `/World/so101_new_calib/root_joint`로 지정 (Articulation Root가 `root_joint`에 있어서, 로봇 최상위 prim을 넣으면 `/so101/joint_states`가 발행되지 않았음)
+
+확인: `ros2 topic echo /so101/joint_states --once` (관절 6개), `ros2 topic pub -t 5 -r 5 /so101/joint_command sensor_msgs/msg/JointState "{name: [shoulder_pan], position: [0.5]}"` → shoulder_pan 0.5 rad 도달 확인
+
+### 경로점 설계 (`so101/plan.py`)
+- `so101/fk.py`: USD의 관절 기준 좌표(localPos0·localRot0)로 순기구학 계산. 모든 관절 0°에서 위팔 수직·아래팔 수평, 그리퍼 끝 (0.391, 0, 0.227) m, shoulder_pan + 방향 = −y
+- `so101/ik.py`: 그리퍼를 수직 아래로 세우는 역기구학 (scipy least_squares, wrist_flex는 한계에서 2° 여유)
+- 그리퍼 기준점 `gripper_frame_link`는 **고정 턱 끝**임을 Isaac Sim에서 확인 → 큐브가 두 턱 사이에 오도록 고정 턱 끝 = 큐브 중심 − 2.2 cm × (턱 벌어지는 방향), 높이는 큐브 중심 − 7 mm
+- 배치 (SO-101 base_link 기준): 큐브 중심 (0.05, −0.22, 0.015) m, 적재함 바닥 중심 (0.22, 0, 0.064) m. R6에서 Duckiebot이 정지선 앞(평균 0.175 m)에 멈췄을 때 적재함이 오는 자리와 같은 상대 위치
+- 경로점 11개 (`so101/so101_waypoints.json`, rad): home → pre_grasp → grasp → 닫기 → lift → carry → over_cargo → release → 열기 → over_cargo → home. 모두 관절 한계 안, FK 재계산 위치 오차 2.5 mm 이하
+
+![SO-101 경로](docs/images/r3_waypoint_path.png)
+
+### 실행
+```bash
+cd so101
+python3 so101_pick_place.py --ros-args -p auto_start:=true              # 끝까지
+python3 so101_pick_place.py --ros-args -p auto_start:=true -p stop_after:=4   # 4번 경로점에서 멈춤 (조정용)
+ros2 service call /so101_pick_place/start std_srvs/srv/Trigger           # auto_start 없이 시작
+```
+- 경로점 사이는 관절 공간에서 smoothstep 보간 (2.5 s), 팔 5개 관절 오차 0.05 rad 이하이면 도착, 그리퍼 동작 후 1.5 s 대기
+- 실행 중·완료 후 들어오는 시작 신호는 무시 (`/so101_pick_place/reset` 후에만 다시 시작). 끝나면 `/mission/loaded=True` 1회
+- 관절 명령·측정값을 `so101_cmd_log_<시각>.csv`로 저장 (R3 관절 명령 로그)
+
+**진행 상황 (12-15)**: 첫 시험에서 그리퍼 기준점을 두 턱 가운데로 가정해 고정 턱이 큐브 윗면을 누르고 멈춤(경로점 3, 오차 0.139 rad, 기준점 높이 0.035 m) → 고정 턱 끝 기준으로 다시 계산한 경로점으로 시험 중. Leader arm 원격조작(R4)은 예정.
 
 ## 7. Part B-2: 실물 SO-101 ACT
 
