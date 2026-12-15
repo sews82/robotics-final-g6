@@ -22,6 +22,7 @@ setup(
             "duckie_led = duckie_sim.duckie_led:main",
             "line_follower = duckie_sim.line_follower:main",
             "grab_frame = duckie_sim.grab_frame:main",
+            "mission_manager = duckie_sim.mission_manager:main",
         ],
     },
 )

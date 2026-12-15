@@ -13,7 +13,8 @@
   검은 라인 = 관심 영역에서 바닥 밝기보다 black_delta 이상 어두운 픽셀 (조명이 바뀌어도 동작)
   FOLLOW  라인 보임 → 전진 + ω = -K·e (e = 라인 중심 x - 화면 가운데 x [픽셀])
   SEARCH  라인 안 보임 → 전진하지 않고 마지막으로 본 쪽으로 제자리 회전, search_timeout 지나면 STOP
-  ARRIVED 빨간 정지선이 화면 아래쪽(stop_y) 까지 내려오면 정지, /mission/arrived 발행
+  ARRIVED 빨간 정지선(가장 큰 빨간 덩어리)이 화면 아래쪽(stop_y)까지 내려오면 정지, /mission/arrived 발행
+  IDLE    start_enabled:=false로 시작하면 /line_follower/restart를 받을 때까지 정지
   STOP    라인을 끝내 못 찾음 → 정지
 """
 import numpy as np
@@ -36,6 +37,7 @@ DEFAULTS = dict(
     stop_y=0.80,          # 정지선 중심이 화면 높이의 80% 아래로 내려오면 정지
     search_omega=0.6,     # 라인 잃었을 때 제자리 회전 속도 [rad/s]
     search_timeout=6.0,   # 이 시간 동안 못 찾으면 STOP [s]
+    start_enabled=True,   # False면 IDLE(정지)로 시작, /line_follower/restart를 받아야 출발 (R6 mission manager용)
 )
 
 
@@ -75,12 +77,16 @@ def detect(rgb, p):
     lo = cv2.inRange(hsv, (0, p["red_s_min"], p["red_v_min"]), (10, 255, 255))
     hi = cv2.inRange(hsv, (170, p["red_s_min"], p["red_v_min"]), (179, 255, 255))
     red = cv2.bitwise_or(lo, hi)
-    n_red = int(cv2.countNonZero(red))
+    # 가장 큰 빨간 덩어리만 정지선으로 본다 (R6: 옆에 놓인 빨간 큐브가 보여도 정지선 위치가 흔들리지 않게)
+    n_lab, labels, stats, cents = cv2.connectedComponentsWithStats(red, connectivity=8)
+    n_red, red_y = 0, None
+    if n_lab > 1:
+        k = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+        n_red = int(stats[k, cv2.CC_STAT_AREA])
+        red = np.where(labels == k, 255, 0).astype(np.uint8)
     red_found = n_red >= p["min_red_px"]
-    red_y = None
     if red_found:
-        m = cv2.moments(red, binaryImage=True)
-        red_y = (m["m01"] / m["m00"]) / h
+        red_y = float(cents[k][1]) / h
 
     return dict(line_found=line_found, cx=cx, err=err, n_black=n_black, floor_v=floor_v, v_thr=v_thr,
                 red_found=red_found, red_y=red_y, n_red=n_red, roi_y0=y0,
@@ -92,7 +98,7 @@ class Controller:
 
     def __init__(self, p):
         self.p = p
-        self.state = "FOLLOW"
+        self.state = "FOLLOW" if p.get("start_enabled", True) else "IDLE"
         self.last_err_sign = 1.0     # 마지막으로 본 라인 방향 (+ = 오른쪽)
         self.lost_since = None
 
@@ -102,7 +108,7 @@ class Controller:
 
     def step(self, det, t):
         p = self.p
-        if self.state in ("ARRIVED", "STOP"):
+        if self.state in ("ARRIVED", "STOP", "IDLE"):
             return self.state, 0.0, 0.0
 
         # 1) 정지선이 충분히 가까우면 도착

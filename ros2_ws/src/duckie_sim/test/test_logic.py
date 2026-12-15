@@ -68,3 +68,22 @@ def test_rgb_from_msg_with_row_padding():
     buf = np.zeros((H, step), np.uint8)
     buf[:, : W * 3] = img.reshape(H, W * 3)
     assert np.array_equal(lf.rgb_from_msg(H, W, step, buf.tobytes()), img)
+
+
+def test_red_cube_beside_track_does_not_move_stop_line():
+    # 정지선(넓은 빨간 띠, 화면 아래쪽)과 작은 빨간 큐브(화면 위쪽)가 함께 보일 때 red_y는 정지선 기준
+    img = frame(320, red_y=0.82)
+    cv2.rectangle(img, (560, 100), (590, 125), (230, 13, 13), -1)
+    d = lf.detect(img, P)
+    assert d["red_found"] and abs(d["red_y"] - 0.82) < 0.01
+    # 큐브만 보이면 (작아서) 정지선으로 보지 않음
+    img2 = frame(320)
+    cv2.rectangle(img2, (560, 100), (570, 110), (230, 13, 13), -1)
+    assert not lf.detect(img2, P)["red_found"]
+
+
+def test_idle_until_restart():
+    c = lf.Controller(dict(P, start_enabled=False))
+    assert c.step(lf.detect(frame(320), P), 0)[:3] == ("IDLE", 0.0, 0.0)
+    c.restart()
+    assert c.step(lf.detect(frame(320), P), 1)[0] == "FOLLOW"

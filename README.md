@@ -13,7 +13,7 @@ Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 �
 | R3 | SO-101 URDF 임포트, ROS 2 관절 제어, 경로점 Pick-and-Place | ✅ 구현, 시험 3회 성공 ([시험 기록](docs/test_records.md)) |
 | R4 | Leader arm 원격조작 | ⏳ 예정 |
 | R5 | 실물 ACT 모방학습 | 🔄 데이터 25 에피소드·학습 100,000 스텝 완료, **실물 평가 기록 필요** |
-| R6 | 통합 미션 | ⏳ 예정 (R3 이후) |
+| R6 | 통합 미션 | 🔄 장면 스크립트·mission manager 작성, 시험 예정 |
 
 ---
 
@@ -46,12 +46,16 @@ Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 �
 | `/duckie/line_debug` | 토픽 · `sensor_msgs/msg/Image` | `line_follower` | `rqt_image_view` | 검출 결과 그림 (라인=하늘색, 정지선=자홍색) |
 | `/mission/arrived` | 토픽 · `std_msgs/msg/Bool` | `line_follower` | mission manager(예정) | 정지선에서 멈추면 `True` 1회 |
 | `/line_follower/restart` | 서비스 · `std_srvs/srv/Trigger` | `line_follower` | 사람, mission manager(예정) | FOLLOW 상태로 다시 시작, `/mission/arrived` = `False` |
-| `/mission/loaded` | 토픽 | SO-101 팔 제어 노드(예정) | mission manager(예정) | 경로점 적재 실행 끝 |
+| `/mission/load_start` | 토픽 · `std_msgs/msg/Bool` | `mission_manager` | `so101_pick_place` | `True` = 적재 시작 |
+| `/mission/loaded` | 토픽 · `std_msgs/msg/Bool` | `so101_pick_place` | `mission_manager` | 경로점 적재 실행 끝 (`True` 1회) |
+| `/mission/state` | 토픽 · `std_msgs/msg/String` | `mission_manager` | — | DRIVING / ARRIVED / LOADING / DONE / FAILED |
+| `/so101/joint_states`, `/so101/joint_command` | 토픽 · `sensor_msgs/msg/JointState` | Isaac Sim / `so101_pick_place` | `so101_pick_place` / Isaac Sim | SO-101 관절 6개 [rad] |
 
 **미션 신호 중복 수신·재실행 방지**
 - 지금 구현된 부분: `line_follower`는 `ARRIVED` 상태에 들어간 **그 순간에만** `/mission/arrived=True`를 한 번 발행하고, 이후에는 `/line_follower/restart` 서비스를 받기 전까지 `ARRIVED`(정지)를 유지합니다. 같은 정지선을 계속 보고 있어도 다시 발행하지 않습니다.
-- mission manager 쪽 처리(현재 상태와 맞지 않는 신호 무시)는 R6에서 구현하고 여기에 적을 예정입니다.
-- SO-101을 넣을 때 Duckiebot과 토픽 이름이 겹치지 않도록 SO-101 관절 토픽은 `/so101/joint_states`, `/so101/joint_command`로 나눌 계획입니다.
+- `mission_manager`: 각 신호는 그 신호를 기다리는 상태에서 처음 한 번만 처리하고(잠금으로 동시 수신도 한 번만), 다른 상태에서 오거나 두 번째로 온 신호는 로그만 남기고 무시합니다. LED blue는 LOADING 상태에서 `/mission/loaded=True`를 받은 뒤에만 켭니다.
+- `so101_pick_place`: 실행 중·완료 후 들어오는 적재 시작 신호는 무시하고, `/so101_pick_place/reset` 후에만 다시 시작합니다.
+- Duckiebot(`/joint_*`)과 겹치지 않도록 SO-101 관절 토픽은 `/so101/joint_*`로 나눴습니다.
 
 ## 3. 디렉터리 구조
 
@@ -63,12 +67,14 @@ Isaac Sim의 Duckiebot이 카메라 영상처리로 검은 라인을 따라가 �
 │  │  ├─ duckie_drive.py            R1 바퀴 제어 (cmd_vel → 차동구동 변환 → /joint_command)
 │  │  ├─ duckie_led.py              R1 LED 서비스 (Trigger → /set_prim_attribute)
 │  │  ├─ line_follower.py           R2 라인 추종·정지선 정지·라인 놓침 처리
-│  │  └─ grab_frame.py              R2 진단 도구 (카메라 1장 저장 + 검출 수치 출력)
+│  │  ├─ grab_frame.py              R2 진단 도구 (카메라 1장 저장 + 검출 수치 출력)
+│  │  └─ mission_manager.py         R6 미션 상태 기계 (도착 → LED green → 적재 → LED blue)
 │  ├─ test/test_logic.py            ROS 없이 돌아가는 영상처리·상태 기계 단위 시험
 │  ├─ package.xml, setup.py, setup.cfg
 ├─ isaac_sim/
 │  ├─ scripts/make_track.py         R2 트랙(검은 라인 + 빨간 정지선) 생성 스크립트 (Script Editor용)
 │  ├─ scripts/make_r3_props.py      R3 큐브·적재함 모형 생성
+│  ├─ scripts/make_r6_scene.py      R6 Duckiebot 장면에 SO-101·큐브 배치
 │  └─ scenes/                       Isaac Sim 장면(USD) — scenes/README.md 참고
 ├─ so101/                            R3 SO-101: FK·IK·경로점 설계, Pick-and-Place 노드, 경로점(JSON)
 ├─ lerobot/                          R5 ACT 학습 (Colab 노트북, 학습 설정, 학습 로그)
@@ -227,7 +233,28 @@ ros2 service call /so101_pick_place/start std_srvs/srv/Trigger           # auto_
 
 ## 8. 통합 미션 실행
 
-R6 진행 후 작성합니다. 계획한 실행 순서: Isaac Sim 장면 Play → `duckie_drive`, `duckie_led` → SO-101 팔 제어 노드 → `line_follower` → mission manager. 신호 흐름: `/mission/arrived` → LED green → 적재 시작 → `/mission/loaded` → LED blue.
+### 장면 (R6)
+1. `duckiebot.usd`와 같은 폴더에 `so101_new_calib/` 폴더를 둡니다.
+2. `duckiebot.usd`를 열고 Script Editor에서 `isaac_sim/scripts/make_r6_scene.py` 실행
+   - SO-101을 참조로 추가: base 월드 (1.526, 1.195), 180° 회전 — R2 정지 위치 평균과 R3 큐브 놓인 위치 평균으로 계산해 큐브가 Duckiebot 적재함 중심 (1.299, 1.200)에 오게 함
+   - 빨간 큐브: 월드 약 (1.476, 1.415, 0.015) (SO-101 base 기준 (0.05, −0.22) — R3와 같음)
+   - R1 때 적재함 시험용으로 넣은 `/World/Cube`는 비활성화
+3. SO-101 ROS 그래프를 R3와 같이 추가 (`/so101/joint_states`, `/so101/joint_command`, 대상 `/World/so101_new_calib/root_joint`)
+
+### 실행 순서 (각각 새 터미널, Isaac Sim ▶ Play 후)
+```bash
+ros2 run duckie_sim duckie_drive
+ros2 run duckie_sim duckie_led
+python3 so101/so101_pick_place.py                      # auto_start 없이: /mission/load_start를 기다림
+ros2 run duckie_sim line_follower --ros-args -p v_forward:=0.15 -p v_slow:=0.06 -p start_enabled:=false
+ros2 run duckie_sim mission_manager                    # 마지막: LED off → line_follower 시작
+```
+
+### 신호 흐름
+`mission_manager` → `/line_follower/restart` (출발) → `line_follower`가 정지선에서 `/mission/arrived=True` → LED **green** → `/mission/load_start=True` → `so101_pick_place` 경로점 실행 → `/mission/loaded=True` → LED **blue** → DONE.
+주행 300 s, 적재 120 s(실제 시간)를 넘기면 FAILED(LED red, 정지). 상태는 `/mission/state`로 발행.
+
+**빨간 큐브와 정지선 구분**: R6 배치에서는 빨간 큐브가 Duckiebot 카메라에 보일 수 있어, `line_follower`는 화면의 빨간 픽셀 중 **가장 큰 덩어리**만 정지선으로 사용합니다.
 
 ## 9. 시험 방법
 
